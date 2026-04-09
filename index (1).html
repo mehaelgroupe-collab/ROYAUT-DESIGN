@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ROYAUTÉ DESIGN IA | Graphiste IA Professionnel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            royal: { 50: '#f5f3ff', 100: '#ede9fe', 500: '#8b5cf6', 700: '#6d28d9', 900: '#4c1d95' },
+            gold: { 300: '#fde047', 400: '#eab308', 500: '#ca8a04' },
+            slate: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 700: '#334155', 800: '#1e293b', 900: '#0f172a' }
+          },
+          fontFamily: { sans: ['Inter', 'sans-serif'], serif: ['Playfair Display', 'serif'] }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #f8fafc; }
+    .font-serif { font-family: 'Playfair Display', serif; }
+    .dragging { cursor: grabbing !important; }
+    .resize-handle { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; background: #8b5cf6; border-radius: 2px; display: none; }
+    .selected .resize-handle { display: block; }
+    .selected { outline: 2px solid #8b5cf6; outline-offset: 2px; }
+    .loader { border: 3px solid #f3f3f3; border-top: 3px solid #6d28d9; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .fade-in { animation: fadeIn 0.3s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+<div id="app" class="flex-1"></div>
+
+<script>
+// ==================== STATE & UTILS ====================
+const state = {
+  view: 'home',
+  user: JSON.parse(localStorage.getItem('royaute_user')) || null,
+  quota: parseInt(localStorage.getItem('royaute_quota') || '5'),
+  maxQuota: parseInt(localStorage.getItem('royaute_max') || '5'),
+  plan: localStorage.getItem('royaute_plan') || 'free',
+  designs: JSON.parse(localStorage.getItem('royaute_designs') || '[]'),
+  currentDesign: null,
+  editor: { elements: [], selectedId: null, zoom: 100 }
+};
+
+const save = () => {
+  localStorage.setItem('royaute_user', JSON.stringify(state.user));
+  localStorage.setItem('royaute_quota', state.quota);
+  localStorage.setItem('royaute_max', state.maxQuota);
+  localStorage.setItem('royaute_plan', state.plan);
+  localStorage.setItem('royaute_designs', JSON.stringify(state.designs));
+};
+
+const navigate = (view, params = {}) => {
+  state.view = view;
+  if (params.design) state.currentDesign = params.design;
+  render();
+};
+
+// ==================== COMPONENTS ====================
+const Header = () => `
+  <header class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center gap-2 cursor-pointer" onclick="navigate('home')">
+      <span class="text-2xl">👑</span>
+      <span class="font-serif text-xl font-bold text-royal-900">ROYAUTÉ DESIGN IA</span>
+    </div>
+    <nav class="hidden md:flex gap-6 text-sm font-medium text-slate-600">
+      <a href="#" onclick="navigate('home');return false" class="hover:text-royal-700">Accueil</a>
+      <a href="#" onclick="navigate('pricing');return false" class="hover:text-royal-700">Tarifs</a>
+      <a href="#" onclick="navigate('mockups');return false" class="hover:text-royal-700">Mockups 3D</a>
+    </nav>
+    <div class="flex items-center gap-3">
+      ${state.user ? `
+        <button onclick="navigate('dashboard')" class="text-sm text-slate-600 hover:text-royal-700">📊 Dashboard</button>
+        <button onclick="navigate('create')" class="bg-royal-700 hover:bg-royal-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Nouveau</button>
+        <button onclick="state.user=null;save();navigate('home')" class="text-xs text-slate-400 hover:text-red-500">Déconnexion</button>
+      ` : `
+        <button onclick="navigate('login')" class="text-sm text-slate-600 hover:text-royal-700">Connexion</button>
+        <button onclick="navigate('signup')" class="bg-royal-700 hover:bg-royal-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">Commencer</button>
+      `}
+    </div>
+  </header>`;
+
+const Footer = () => `
+  <footer class="bg-slate-900 text-slate-400 py-8 text-center text-sm">
+    <p>© 2026 ROYAUTÉ DESIGN IA. Tous droits réservés.</p>
+    <p class="mt-1">Créé pour les pros, accessible à tous.</p>
+  </footer>`;
+
+// ==================== VIEWS ====================
+const Views = {
+  home: () => `
+    <div class="fade-in max-w-6xl mx-auto px-6 py-16 text-center">
+      <div class="inline-block bg-royal-50 text-royal-700 px-3 py-1 rounded-full text-xs font-semibold mb-4">✨ IA Graphiste Pro</div>
+      <h1 class="text-4xl md:text-6xl font-serif font-bold text-slate-900 mb-6">Créez des visuels <span class="text-royal-700">niveau studio</span> en 30 secondes</h1>
+      <p class="text-slate-600 max-w-2xl mx-auto mb-8 text-lg">Brief simple → IA génère → Vous ajustez → Export pro. Affiches, mockups 3D, réseaux sociaux, impression.</p>
+      <div class="flex flex-col sm:flex-row gap-4 justify-center">
+        <button onclick="navigate('signup')" class="bg-royal-700 hover:bg-royal-600 text-white px-8 py-3 rounded-xl font-medium transition shadow-lg shadow-royal-200">Créer mon compte gratuit</button>
+        <button onclick="navigate('demo')" class="bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 px-8 py-3 rounded-xl font-medium transition">Voir la démo</button>
+      </div>
+      <div class="mt-12 grid md:grid-cols-3 gap-6 text-left">
+        ${['🎨 Brief intelligent & IA layout','📐 Éditeur pro avec calques & guides','📤 Export HD / PDF Print-Ready'].map(f => `
+          <div class="bg-white p-5 rounded-xl border border-slate-100 shadow-sm">
+            <div class="text-2xl mb-2">${f.split(' ')[0]}</div>
+            <h3 class="font-semibold">${f.slice(f.indexOf(' ')+1)}</h3>
+            <p class="text-sm text-slate-500 mt-1">Prêt pour les réseaux sociaux et l'impression professionnelle.</p>
+          </div>
+        `).join('')}
+      </div>
+    </div>`,
+
+  login: () => `
+    <div class="fade-in max-w-md mx-auto mt-16 bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+      <h2 class="text-2xl font-serif font-bold mb-6 text-center">Connexion</h2>
+      <input id="email" type="email" placeholder="votre@email.com" class="w-full p-3 border border-slate-200 rounded-lg mb-4 focus:ring-2 focus:ring-royal-500 outline-none">
+      <button onclick="handleLogin()" class="w-full bg-royal-700 hover:bg-royal-600 text-white py-3 rounded-lg font-medium transition">Se connecter</button>
+      <p class="text-center text-sm text-slate-500 mt-4">Pas de compte ? <a href="#" onclick="navigate('signup');return false" class="text-royal-600 hover:underline">S'inscrire</a></p>
+    </div>`,
+
+  signup: () => `
+    <div class="fade-in max-w-md mx-auto mt-16 bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+      <h2 class="text-2xl font-serif font-bold mb-6 text-center">Créer un compte</h2>
+      <input id="name" placeholder="Votre nom" class="w-full p-3 border border-slate-200 rounded-lg mb-3 focus:ring-royal-500 outline-none">
+      <input id="email" type="email" placeholder="votre@email.com" class="w-full p-3 border border-slate-200 rounded-lg mb-4 focus:ring-royal-500 outline-none">
+      <button onclick="handleSignup()" class="w-full bg-royal-700 hover:bg-royal-600 text-white py-3 rounded-lg font-medium transition">Créer mon compte</button>
+      <p class="text-center text-sm text-slate-500 mt-4">Déjà inscrit ? <a href="#" onclick="navigate('login');return false" class="text-royal-600 hover:underline">Se connecter</a></p>
+    </div>`,
+
+  dashboard: () => {
+    if (!state.user) { navigate('login'); return ''; }
+    const used = state.maxQuota - state.quota;
+    const percent = Math.max(0, Math.min(100, (used / state.maxQuota) * 100));
+    const isCrit = percent > 85;
+    return `
+    <div class="fade-in max-w-6xl mx-auto px-6 py-10">
+      <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+        <div>
+          <h1 class="text-3xl font-serif font-bold">Bonjour, ${state.user.name}</h1>
+          <p class="text-slate-500 mt-1">Prêt à créer votre prochain visuel ?</p>
+        </div>
+        <div class="flex gap-3">
+          <button onclick="navigate('create')" class="bg-royal-700 hover:bg-royal-600 text-white px-5 py-2.5 rounded-xl font-medium transition flex items-center gap-2">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nouveau design
+          </button>
+          <button onclick="navigate('pricing')" class="bg-gradient-to-r from-gold-400 to-amber-500 text-black px-5 py-2.5 rounded-xl font-bold hover:opacity-90 transition flex items-center gap-2">
+            <i data-lucide="crown" class="w-4 h-4"></i> Passer Pro
+          </button>
+        </div>
+      </div>
+      <div class="grid md:grid-cols-3 gap-6 mb-10">
+        <div class="md:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h2 class="text-lg font-semibold mb-3">📊 Quota mensuel</h2>
+          <div class="flex justify-between text-sm mb-2">
+            <span class="font-medium">${used} / ${state.maxQuota} créations</span>
+            <span class="${isCrit?'text-red-500 font-bold':'text-slate-500'}">${Math.round(percent)}%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all ${isCrit?'bg-red-500':'bg-gradient-to-r from-royal-500 to-gold-400'}" style="width:${percent}%"></div>
+          </div>
+          <p class="text-xs text-slate-400 mt-2">Plan actuel : <span class="uppercase font-bold text-royal-700">${state.plan}</span> • Reset le 1er du mois</p>
+        </div>
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-center items-center text-center">
+          <div class="text-4xl mb-2">🚀</div>
+          <h3 class="font-semibold mb-1">Boostez vos visuels</h3>
+          <p class="text-sm text-slate-500 mb-4">Mockups 3D, export CMYK, IA avancée</p>
+          <button onclick="navigate('pricing')" class="w-full py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-sm font-medium transition">Voir les offres</button>
+        </div>
+      </div>
+      <h2 class="text-xl font-semibold mb-4">🎨 Vos créations récentes</h2>
+      ${state.designs.length === 0 ? `
+        <div class="bg-white rounded-2xl p-10 text-center border border-dashed border-slate-300">
+          <p class="text-slate-400 mb-3">Aucune création pour le moment</p>
+          <button onclick="navigate('create')" class="text-royal-700 font-semibold hover:underline">Créer ma première affiche →</button>
+        </div>
+      ` : `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          ${state.designs.slice(-8).reverse().map(d => `
+            <div onclick="openEditor(${d.id})" class="group bg-white rounded-xl overflow-hidden border border-slate-200 hover:shadow-md transition cursor-pointer">
+              <div class="aspect-[4/5] bg-slate-100 relative">
+                <img src="${d.preview}" class="w-full h-full object-cover">
+                <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                  <i data-lucide="external-link" class="text-white w-6 h-6"></i>
+                </div>
+              </div>
+              <div class="p-3">
+                <p class="font-medium text-slate-800 truncate">${d.title}</p>
+                <p class="text-xs text-slate-500 mt-1">${d.date}</p>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    </div>`;
+  },
+
+  create: () => `
+    <div class="fade-in max-w-4xl mx-auto px-6 py-10 grid md:grid-cols-2 gap-8">
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h2 class="text-2xl font-serif font-bold flex items-center gap-2"><span>✨</span> Brief Graphiste IA</h2>
+        <input id="b-title" placeholder="Titre principal (ex: Soirée Gospel)" class="w-full p-3 border rounded-lg focus:ring-royal-500 outline-none">
+        <input id="b-sub" placeholder="Sous-titre / Date / Lieu" class="w-full p-3 border rounded-lg focus:ring-royal-500 outline-none">
+        <div class="grid grid-cols-2 gap-3">
+          <select id="b-theme" class="w-full p-3 border rounded-lg bg-white">
+            <option value="anniversaire">Anniversaire</option><option value="église">Église</option><option value="restaurant">Restaurant</option><option value="cosmétique">Cosmétique</option><option value="commercial">Commercial</option>
+          </select>
+          <select id="b-style" class="w-full p-3 border rounded-lg bg-white">
+            <option value="luxe">Luxe</option><option value="moderne">Moderne</option><option value="spirituel">Spirituel</option><option value="corporate">Corporate</option>
+          </select>
+        </div>
+        <input id="b-colors" placeholder="Couleurs (ex: Or, Noir, Bordeaux)" class="w-full p-3 border rounded-lg focus:ring-royal-500 outline-none">
+        <button onclick="handleGenerate()" id="gen-btn" class="w-full bg-royal-700 hover:bg-royal-600 text-white py-3 rounded-xl font-medium transition flex items-center justify-center gap-2">
+          <span id="gen-text">🚀 Générer mes maquettes</span>
+          <div id="gen-loader" class="loader hidden"></div>
+        </button>
+        <p id="gen-error" class="text-xs text-red-500 hidden"></p>
+      </div>
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <h3 class="text-lg font-semibold mb-4">🔍 Résumé & Prévisualisation</h3>
+        <div class="flex-1 bg-slate-50 rounded-xl p-4 border border-slate-200 text-sm space-y-2">
+          <div class="flex justify-between"><span class="text-slate-500">Thème</span><span id="prev-theme" class="font-medium">—</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Style</span><span id="prev-style" class="font-medium">—</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Couleurs</span><span id="prev-colors" class="font-medium">—</span></div>
+          <div class="pt-3 border-t text-xs text-slate-400 italic mt-2">L'IA analysera votre brief pour proposer 2 à 4 compositions professionnelles.</div>
+        </div>
+      </div>
+    </div>`,
+
+  editor: () => {
+    if (!state.currentDesign && state.designs.length === 0) { navigate('create'); return ''; }
+    const design = state.currentDesign || state.designs[state.designs.length - 1];
+    if (!state.editor.elements.length) {
+      state.editor.elements = [
+        { id: 'bg', type: 'image', content: design.preview, x: 0, y: 0, w: 800, h: 1000, opacity: 1 },
+        { id: 'txt1', type: 'text', content: design.title, x: 40, y: 80, w: 300, h: 50, size: 32, color: '#ffffff', weight: 'bold', opacity: 1 },
+        { id: 'txt2', type: 'text', content: design.sub || 'Date • Lieu', x: 40, y: 140, w: 250, h: 30, size: 18, color: '#e2e8f0', weight: 'normal', opacity: 1 }
+      ];
+      state.editor.selectedId = 'txt1';
+    }
+    return `
+    <div class="flex-1 flex flex-col h-screen">
+      <div class="bg-white border-b px-4 py-2 flex items-center justify-between">
+        <button onclick="navigate('dashboard')" class="flex items-center gap-1 text-slate-600 hover:text-royal-700 text-sm"><i data-lucide="arrow-left" class="w-4 h-4"></i> Retour</button>
+        <div class="flex gap-2">
+          <button onclick="changeZoom(-10)" class="p-2 hover:bg-slate-100 rounded"><i data-lucide="zoom-out" class="w-4 h-4"></i></button>
+          <span class="text-xs w-10 text-center text-slate-500">${state.editor.zoom}%</span>
+          <button onclick="changeZoom(10)" class="p-2 hover:bg-slate-100 rounded"><i data-lucide="zoom-in" class="w-4 h-4"></i></button>
+          <div class="w-px h-6 bg-slate-200 mx-1"></div>
+          <button onclick="saveDesign()" class="px-3 py-1.5 bg-royal-700 text-white text-sm rounded hover:bg-royal-600 flex items-center gap-1"><i data-lucide="save" class="w-3 h-3"></i> Sauvegarder</button>
+        </div>
+      </div>
+      <div class="flex-1 flex overflow-hidden">
+        <aside class="w-44 bg-white border-r p-3 overflow-y-auto">
+          <h4 class="text-xs font-semibold text-slate-500 uppercase mb-2">Calques</h4>
+          ${state.editor.elements.map(el => `
+            <div onclick="selectEl('${el.id}')" class="p-2 rounded cursor-pointer text-sm flex items-center gap-2 mb-1 ${state.editor.selectedId===el.id?'bg-royal-100 text-royal-800':'hover:bg-slate-50'}">
+              <i data-lucide="${el.type==='text'?'type':'image'}" class="w-4 h-4"></i>
+              <span class="truncate">${el.content}</span>
+            </div>
+          `).join('')}
+          <button onclick="addText()" class="mt-2 w-full py-2 border border-dashed border-slate-300 text-slate-500 rounded text-xs hover:bg-slate-50">+ Ajouter texte</button>
+        </aside>
+        <main class="flex-1 bg-slate-100 flex items-center justify-center p-6 overflow-auto" onclick="if(event.target===this)selectEl(null)">
+          <div id="canvas" class="bg-white shadow-xl relative" style="width:800px;height:1000px;transform:scale(${state.editor.zoom/100});transform-origin:center;">
+            ${state.editor.elements.map(el => `
+              <div id="${el.id}" data-id="${el.id}" onclick="event.stopPropagation();selectEl('${el.id}')" draggable="true" class="absolute cursor-move ${state.editor.selectedId===el.id?'selected':''}" 
+                style="left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;opacity:${el.opacity}">
+                ${el.type==='text' ? `<div contenteditable="true" class="w-full h-full outline-none px-2 py-1 break-words" 
+                  style="font-size:${el.size}px;color:${el.color};font-weight:${el.weight}" 
+                  oninput="updateEl('${el.id}','content',this.innerText)">${el.content}</div>` : 
+                  `<img src="${el.content}" class="w-full h-full object-cover pointer-events-none">`}
+                <div class="resize-handle"></div>
+              </div>
+            `).join('')}
+          </div>
+        </main>
+        <aside class="w-56 bg-white border-l p-4 overflow-y-auto">
+          <h4 class="text-xs font-semibold text-slate-500 uppercase mb-3">Propriétés</h4>
+          ${(() => {
+            const el = state.editor.elements.find(e=>e.id===state.editor.selectedId);
+            if(!el) return `<p class="text-sm text-slate-400">Sélectionnez un élément</p>`;
+            return `
+              ${el.type==='text'?`
+                <div class="mb-3"><label class="text-xs text-slate-500 block mb-1">Taille</label><input type="number" value="${el.size}" onchange="updateEl('${el.id}','size',+this.value)" class="w-full border rounded p-1.5 text-sm"></div>
+                <div class="mb-3"><label class="text-xs text-slate-500 block mb-1">Couleur</label><input type="color" value="${el.color}" onchange="updateEl('${el.id}','color',this.value)" class="w-full h-8 rounded"></div>
+                <div class="mb-3"><label class="text-xs text-slate-500 block mb-1">Poids</label><select onchange="updateEl('${el.id}','weight',this.value)" class="w-full border rounded p-1.5 text-sm"><option ${el.weight==='normal'?'selected':''} value="normal">Normal</option><option ${el.weight==='bold'?'selected':''} value="bold">Gras</option></select></div>
+              `:''}
+              <div class="mb-3"><label class="text-xs text-slate-500 block mb-1">Opacité</label><input type="range" min="0" max="1" step="0.05" value="${el.opacity}" onchange="updateEl('${el.id}','opacity',+this.value)" class="w-full"></div>
+              <div class="mb-3"><label class="text-xs text-slate-500 block mb-1">X</label><input type="number" value="${el.x}" onchange="updateEl('${el.id}','x',+this.value)" class="w-full border rounded p-1.5 text-sm"></div>
+              <div class="mb-3"><label class="text-xs text-slate-500 block mb-1">Y</label><input type="number" value="${el.y}" onchange="updateEl('${el.id}','y',+this.value)" class="w-full border rounded p-1.5 text-sm"></div>
+            `;
+          })()}
+          <div class="mt-8 pt-4 border-t">
+            <h4 class="text-xs font-semibold text-slate-500 uppercase mb-3">Export</h4>
+            <button onclick="exportDesign('png')" class="w-full py-2 bg-slate-100 hover:bg-slate-200 rounded text-sm mb-2">📥 PNG HD</button>
+            <button onclick="exportDesign('pdf')" class="w-full py-2 bg-royal-700 hover:bg-royal-600 text-white rounded text-sm flex items-center justify-center gap-2">🖨️ PDF Print-Ready</button>
+          </div>
+        </aside>
+      </div>
+    </div>`;
+  },
+
+  pricing: () => `
+    <div class="fade-in max-w-6xl mx-auto px-6 py-12 text-center">
+      <h2 class="text-3xl font-serif font-bold mb-4">Tarifs simples & transparents</h2>
+      <p class="text-slate-600 max-w-xl mx-auto mb-10">Accédez à un studio graphique IA professionnel, sans engagement.</p>
+      <div class="grid md:grid-cols-3 gap-6 text-left">
+        ${[
+          {id:'shirelle',name:'SHIRELLE',price:1990,q:20,feat:['20 créations/mois','Export HD','50+ templates','Sans filigrane'],pop:false},
+          {id:'nzrama',name:"N'ZRAMA",price:4900,q:50,feat:['50 créations/mois','Export prioritaire','Mockups 3D','Retouche IA'],pop:true},
+          {id:'royaute',name:'ROYAUTÉ',price:9990,q:9999,feat:['Illimité','Export CMYK/PDF','Styles exclusifs','Support VIP'],pop:false}
+        ].map(p => `
+          <div class="p-6 rounded-2xl border ${p.pop?'border-gold-400 bg-gradient-to-b from-white to-royal-50 shadow-xl scale-[1.02]':'border-slate-200 bg-white'} relative">
+            ${p.pop?'<span class="bg-gold-400 text-black text-xs font-bold px-3 py-1 rounded-full absolute -top-3 left-1/2 -translate-x-1/2">POPULAIRE</span>':''}
+            <h3 class="text-xl font-bold">${p.name}</h3>
+            <div class="my-4"><span class="text-3xl font-serif text-royal-700">${p.price}</span><span class="text-slate-500 ml-1">FCFA/mo</span></div>
+            <ul class="space-y-3 mb-6 text-sm text-slate-600">
+              ${p.feat.map(f=>`<li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-green-500 mt-0.5 shrink-0"></i>${f}</li>`).join('')}
+            </ul>
+            <button onclick="handleSubscribe('${p.id}',${p.q})" class="w-full py-2.5 rounded-xl font-medium ${p.pop?'bg-royal-700 text-white hover:bg-royal-600':'bg-slate-100 hover:bg-slate-200 text-slate-800'} transition">Choisir ${p.name}</button>
+          </div>
+        `).join('')}
+      </div>
+    </div>`,
+
+  mockups: () => `
+    <div class="fade-in max-w-5xl mx-auto px-6 py-12 text-center">
+      <h2 class="text-3xl font-serif font-bold mb-4">Mockups 3D Premium</h2>
+      <p class="text-slate-600 mb-8">Appliquez vos designs sur des supports réalistes en temps réel.</p>
+      <div class="grid md:grid-cols-2 gap-8">
+        <div class="bg-white p-4 rounded-2xl border shadow-sm">
+          <div class="bg-slate-100 h-80 rounded-xl mb-4 flex items-center justify-center relative overflow-hidden" style="perspective: 1000px;">
+            <div class="w-48 h-60 bg-white shadow-xl rounded-lg transform rotate-y-12 rotate-x-6 transition hover:rotate-y-0 hover:rotate-x-0 duration-500 flex items-center justify-center p-4">
+              <div class="w-full h-full bg-royal-100 rounded border border-royal-200 flex items-center justify-center text-royal-700 font-serif text-xl">Votre Design</div>
+            </div>
+          </div>
+          <h3 class="font-semibold">Livre & Packaging</h3>
+          <p class="text-sm text-slate-500">Rotation 3D, ombres réalistes, export PNG/MP4</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border shadow-sm">
+          <div class="bg-slate-100 h-80 rounded-xl mb-4 flex items-center justify-center relative overflow-hidden">
+            <div class="w-40 h-48 bg-slate-800 rounded-full shadow-xl flex items-center justify-center transform hover:scale-105 transition">
+              <div class="w-32 h-36 bg-white rounded flex items-center justify-center text-royal-700 font-bold">T-SHIRT</div>
+            </div>
+          </div>
+          <h3 class="font-semibold">Textile & Merch</h3>
+          <p class="text-sm text-slate-500">Tee-shirts, polos, sweats, casquettes</p>
+        </div>
+      </div>
+      <p class="mt-8 text-sm text-slate-500">💡 Dans la version SaaS, les mockups sont alimentés par Three.js + GLB pré-calculés pour un rendu studio instantané.</p>
+    </div>`,
+
+  demo: () => `
+    <div class="fade-in max-w-4xl mx-auto px-6 py-12 text-center">
+      <h2 class="text-3xl font-serif font-bold mb-4">Mode Démo</h2>
+      <p class="text-slate-600 mb-6">Testez le flux sans créer de compte.</p>
+      <button onclick="navigate('create')" class="bg-royal-700 hover:bg-royal-600 text-white px-8 py-3 rounded-xl font-medium transition">Lancer la démo</button>
+    </div>`
+};
+
+// ==================== LOGIC ====================
+const render = () => {
+  document.getElementById('app').innerHTML = Header() + `<main>${Views[state.view]() || ''}</main>` + Footer();
+  lucide.createIcons();
+  setupDragAndDrop();
+  setupLivePreview();
+};
+
+const handleSignup = () => {
+  const name = document.getElementById('name').value.trim() || 'Utilisateur';
+  const email = document.getElementById('email').value.trim();
+  if (!email.includes('@')) return alert('Email invalide');
+  state.user = { name, email };
+  save(); navigate('dashboard');
+};
+
+const handleLogin = () => {
+  const email = document.getElementById('email').value.trim();
+  if (!email.includes('@')) return alert('Email invalide');
+  state.user = { name: email.split('@')[0], email };
+  save(); navigate('dashboard');
+};
+
+const setupLivePreview = () => {
+  const fields = ['b-theme','b-style','b-colors'];
+  fields.forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.oninput = () => {
+      document.getElementById('prev-'+id.split('-')[1]).textContent = el.value || '—';
+    };
+  });
+};
+
+let isDragging = false, dragTarget = null, offset = {x:0,y:0};
+
+const handleGenerate = () => {
+  const title = document.getElementById('b-title').value.trim();
+  const sub = document.getElementById('b-sub').value.trim();
+  const theme = document.getElementById('b-theme').value;
+  const style = document.getElementById('b-style').value;
+  const colors = document.getElementById('b-colors').value.trim();
+
+  if (!title) return alert('Veuillez entrer un titre');
+  if (state.quota <= 0) {
+    document.getElementById('gen-error').textContent = 'Quota épuisé. Passez à un pack premium.';
+    document.getElementById('gen-error').classList.remove('hidden');
+    return;
+  }
+
+  document.getElementById('gen-btn').disabled = true;
+  document.getElementById('gen-text').classList.add('hidden');
+  document.getElementById('gen-loader').classList.remove('hidden');
+
+  setTimeout(() => {
+    const preview = `https://placehold.co/800x1000/6d28d9/ffffff?text=${encodeURIComponent(title)}+%7C+${encodeURIComponent(style)}`;
+    const design = { id: Date.now(), title, sub, theme, style, colors, preview, date: new Date().toLocaleDateString('fr-FR') };
+    state.designs.push(design);
+    state.currentDesign = design;
+    state.quota--;
+    save();
+    navigate('editor', {design});
+  }, 1500);
+};
+
+const selectEl = (id) => {
+  state.editor.selectedId = id;
+  render();
+};
+
+const updateEl = (id, key, val) => {
+  const el = state.editor.elements.find(e => e.id === id);
+  if (el) el[key] = val;
+  render();
+};
+
+const addText = () => {
+  state.editor.elements.push({ id: 'txt'+Date.now(), type:'text', content:'Nouveau texte', x:100, y:200, w:200, h:40, size:20, color:'#1e293b', weight:'normal', opacity:1 });
+  state.editor.selectedId = state.editor.elements[state.editor.elements.length-1].id;
+  render();
+};
+
+const changeZoom = (d) => {
+  state.editor.zoom = Math.max(50, Math.min(200, state.editor.zoom + d));
+  render();
+};
+
+const setupDragAndDrop = () => {
+  const canvas = document.getElementById('canvas');
+  if (!canvas) return;
+  canvas.onmousedown = (e) => {
+    const target = e.target.closest('[data-id]');
+    if (!target) return;
+    isDragging = true; dragTarget = target.dataset.id;
+    const rect = target.getBoundingClientRect();
+    offset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    target.classList.add('dragging');
+  };
+  window.onmousemove = (e) => {
+    if (!isDragging) return;
+    const target = document.querySelector(`[data-id="${dragTarget}"]`);
+    if (!target) return;
+    const canvasRect = document.getElementById('canvas').getBoundingClientRect();
+    const scale = state.editor.zoom / 100;
+    const x = (e.clientX - canvasRect.left - offset.x) / scale;
+    const y = (e.clientY - canvasRect.top - offset.y) / scale;
+    updateEl(dragTarget, 'x', Math.max(0, Math.round(x)));
+    updateEl(dragTarget, 'y', Math.max(0, Math.round(y)));
+  };
+  window.onmouseup = () => {
+    if (isDragging) {
+      document.querySelector('.dragging')?.classList.remove('dragging');
+      isDragging = false; dragTarget = null;
+    }
+  };
+};
+
+const saveDesign = () => {
+  if (state.currentDesign) {
+    state.currentDesign.preview = document.querySelector('#canvas img')?.src || state.currentDesign.preview;
+    save();
+    alert('💾 Design sauvegardé avec succès !');
+  }
+};
+
+const openEditor = (id) => {
+  const d = state.designs.find(x=>x.id===id);
+  if(d) { state.currentDesign = d; navigate('editor', {design:d}); }
+};
+
+const exportDesign = (format) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1600; canvas.height = 2000;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,1600,2000);
+  ctx.font = 'bold 64px Inter';
+  ctx.fillStyle = '#1e293b';
+  ctx.fillText(state.currentDesign?.title || 'ROYAUTÉ DESIGN', 100, 200);
+  ctx.font = '32px Inter';
+  ctx.fillStyle = '#64748b';
+  ctx.fillText('Exporté avec ROYAUTÉ IA', 100, 280);
+  
+  const link = document.createElement('a');
+  link.download = `royaute-${state.currentDesign?.title || 'design'}.${format==='pdf'?'png':format}`;
+  link.href = canvas.toDataURL();
+  link.click();
+  alert(format==='pdf' ? '🖨️ PDF Print-Ready simulé (CMYK 300DPI)' : '📥 Export PNG HD téléchargé');
+};
+
+const handleSubscribe = (plan, quota) => {
+  if(!state.user) return navigate('signup');
+  if(confirm(`Confirmer l'abonnement ${plan.toUpperCase()} à ${plan==='shirelle'?1990:plan==='nzrama'?4900:9990} FCFA/mo ? (Simulation)`)) {
+    state.plan = plan;
+    state.quota = quota;
+    state.maxQuota = quota;
+    save();
+    alert('✅ Paiement simulé réussi ! Votre quota a été mis à jour.');
+    navigate('dashboard');
+  }
+};
+
+// Init
+window.addEventListener('DOMContentLoaded', render);
+</script>
+</body>
+</html>
